@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Album cover map · Super Dinamiko</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f5efe2;
+    --field: #ebe2cf;
+    --ink: #28251f;
+    --muted: #62594b;
+    --line: #bdb09a;
+    --accent: #8b3d2f;
+    --serif: Georgia, "Times New Roman", serif;
+    --mono: "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px system-ui, sans-serif; }
+  button { color: inherit; font: inherit; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .page { max-width: 1600px; margin: auto; padding: 26px clamp(16px, 3.2vw, 52px) 22px; }
+  header {
+    display: flex; align-items: end; justify-content: space-between; gap: 14px;
+    border-top: 3px solid var(--ink); padding: 22px 0 24px;
+  }
+  .project { color: var(--accent); font: bold .76rem var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+  h1 { margin: 4px 0 0; font: normal clamp(2.25rem, 5.2vw, 4.5rem)/1 var(--serif); letter-spacing: -.035em; }
+  #count { flex: none; margin: 0 0 3px; color: var(--muted); font: .8rem var(--mono); }
+  .toolbar {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px 20px;
+    flex-wrap: wrap; border-block: 1px solid var(--line); padding: 9px 0;
+  }
+  .filters, .zoom, #decades { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .filter-label { margin-right: 5px; color: var(--muted); font: .76rem var(--mono); }
+  .control {
+    border: 1px solid var(--line); background: transparent; min-height: 32px;
+    padding: 5px 9px; cursor: pointer; font: .78rem var(--mono);
+  }
+  .control:hover { border-color: var(--accent); color: var(--accent); }
+  .control[aria-pressed="true"] { background: #e6dcc7; border-color: #9e8d73; }
+  .control.all[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--paper); }
+  .zoom .control { min-width: 32px; }
+  .zoom-symbol { font-size: 1rem; padding-block: 2px; }
+  .workspace {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(190px, 20vw, 275px);
+    gap: 18px 24px; align-items: start; margin-top: 16px;
+  }
+  #map {
+    position: relative; height: clamp(370px, calc(100svh - 284px), 860px);
+    overflow: hidden; border: 1px solid var(--line); background-color: var(--field);
+    background-image: linear-gradient(#7b695415 1px, transparent 1px), linear-gradient(90deg, #7b695415 1px, transparent 1px);
+    background-size: 42px 42px; background-position: center;
+    touch-action: none; user-select: none; cursor: grab;
+  }
+  #map.dragging, #map.dragging .cover-tile { cursor: grabbing; }
+  #layer { position: absolute; inset: 0; will-change: transform; }
+  .cover-tile {
+    position: absolute; left: calc(var(--x) * var(--map-scale)); top: calc(var(--y) * var(--map-scale));
+    transform: translate(-50%, -50%); width: var(--tile-size); height: var(--tile-size);
+    display: block; padding: 0; border: 1px solid #574a384d; background: var(--paper);
+    box-shadow: 0 2px 5px #30291e30; cursor: pointer;
+  }
+  .cover-tile img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  .cover-tile[aria-pressed="true"] { z-index: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cover-tile:hover, .cover-tile:focus-visible { z-index: 2; outline: 2px solid var(--ink); outline-offset: 2px; }
+  #empty-map { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+  .instructions { margin: 9px 0 0; color: var(--muted); font: .76rem var(--mono); line-height: 1.5; }
+  aside { min-width: 0; border-top: 2px solid var(--accent); padding-top: 12px; }
+  #preview-link { display: block; background: var(--field); border: 1px solid var(--line); }
+  #preview { width: 100%; display: block; aspect-ratio: 1; object-fit: contain; }
+  #year { margin: 13px 0 6px; color: var(--accent); font: bold .83rem var(--mono); }
+  #release { margin: 0; font: normal clamp(1.35rem, 2.4vw, 2.1rem)/1.08 var(--serif); overflow-wrap: anywhere; }
+  #artist { margin: 7px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+  #source { display: inline-block; margin-top: 15px; color: var(--ink); font: .78rem var(--mono); text-underline-offset: 3px; }
+  #source:hover { color: var(--accent); }
+  @media (max-width: 720px) {
+    header { align-items: start; flex-direction: column; gap: 7px; padding-block: 16px; }
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    #map { height: clamp(340px, 57svh, 620px); }
+    aside { display: grid; grid-template-columns: minmax(96px, 35%) 1fr; gap: 14px; align-items: start; }
+    #year { margin-top: 0; }
+  }
+</style>
+<main class="page">
+  <header>
+    <div>
+      <div class="project">Super Dinamiko</div>
+      <h1>Album cover map</h1>
+    </div>
+    <p id="count" role="status"></p>
+  </header>
+  <div class="toolbar">
+    <div class="filters" role="group" aria-label="Filter by release decade">
+      <span class="filter-label">Release decade</span>
+      <button type="button" id="show-all" class="control all" aria-pressed="true">All</button>
+      <div id="decades"></div>
+    </div>
+    <div class="zoom" role="group" aria-label="Map zoom">
+      <button type="button" id="zoom-out" class="control zoom-symbol" aria-label="Zoom out">−</button>
+      <button type="button" id="zoom-in" class="control zoom-symbol" aria-label="Zoom in">+</button>
+      <button type="button" id="fit" class="control" aria-label="Fit visible covers">Fit</button>
+    </div>
+  </div>
+  <div class="workspace">
+    <section aria-label="Map of similar album covers">
+      <div id="map">
+        <div id="layer"></div>
+        <p id="empty-map" hidden>Select a decade to show covers.</p>
+      </div>
+      <p class="instructions">Drag to pan · Scroll to zoom · Select a cover for details</p>
+    </section>
+    <aside id="details" aria-label="Selected cover" hidden>
+      <a id="preview-link" target="_blank" rel="noopener" aria-label="Open the full cover in a new tab">
+        <img id="preview" alt="">
+      </a>
+      <div aria-live="polite">
+        <p id="year"></p>
+        <h2 id="release"></h2>
+        <p id="artist"></p>
+        <a id="source" target="_blank" rel="noopener" hidden>View source</a>
+      </div>
+    </aside>
+  </div>
+</main>
+<script id="cover-data" type="application/json">[{"image": "Likely%20outfits/1960%20-%20Rudy%20Plaate%20-%20Solo%20Sali%20%5Bda68181ec5%5D.jpg", "title": "Solo Sali", "artist": "Rudy Plaate", "year": "1960", "decade": "1960s", "source": "https://skempi.com/album/solo-sali", "x": 3.7530429363250732, "y": -3.955644369125366}, {"image": "Likely%20outfits/1962%20-%20Rudy%20Plaate%20-%20Solo%20Sali%20%28Erma%20EP%20103%29%20%5Bee754e093f%5D.jpg", "title": "Solo Sali (Erma EP 103)", "artist": "Rudy Plaate", "year": "1962", "decade": "1960s", "source": "https://www.nldiscografie.nl/rudy-plaate", "x": 3.4687321186065674, "y": -4.1605916023254395}, {"image": "Likely%20outfits/1963%20-%20Rudy%20Plaate%20-%20Masha%20Pabien%20%5Bb87903a675%5D.jpg", "title": "Masha Pabien", "artist": "Rudy Plaate", "year": "1963", "decade": "1960s", "source": "https://skempi.com/album/masha-pabien", "x": 3.9879915714263916, "y": -3.6343700885772705}, {"image": "Likely%20outfits/1978%20-%20Doble%20R%20SSS%20-%20Di%20Paranda%20%5Bfe3bc08fb8%5D.jpg", "title": "Di Paranda", "artist": "Doble R SSS", "year": "1978", "decade": "1970s", "source": "https://skempi.com/album/di-paranda-1978-doble-r-sss", "x": 3.5486555099487305, "y": -5.086093902587891}, {"image": "Likely%20outfits/1979%20-%20Tipiko%20Santa%20Rosa%20-%20Kob%27e%20Pos%20%5B7084f2d36d%5D.jpg", "title": "Kob'e Pos", "artist": "Tipiko Santa Rosa", "year": "1979", "decade": "1970s", "source": "https://skempi.com/album/tipiko-santa-rosa", "x": 3.139232873916626, "y": -3.4629502296447754}, {"image": "Likely%20outfits/1980%20-%20Boy%20Dap%20-%20Boy%20Dap%20Con%20Micheal%20Bonceour%20%28Explosion%20Latina%29%20%5B12b07b83f3%5D.jpg", "title": "Boy Dap Con Micheal Bonceour (Explosion Latina)", "artist": "Boy Dap", "year": "1980", "decade": "1980s", "source": "https://skempi.com/album/boy-dap-con-micheal-bonceour-explosion-latina-1980", "x": 4.2234721183776855, "y": -3.1592519283294678}, {"image": "Likely%20outfits/1981%20-%20Boy%20Dap%20-%20Boy%20Dap%20%26%20Michael%20Bonceuer%20%5B085bc56d07%5D.jpg", "title": "Boy Dap & Michael Bonceuer", "artist": "Boy Dap", "year": "1981", "decade": "1980s", "source": "https://skempi.com/album/boy-dap-michael-bonceuer-1981-boy-dap", "x": 4.515956878662109, "y": -3.879767417907715}, {"image": "Likely%20outfits/1983%20-%20Boy%20Dap%20-%20E%20Barbaronan%20Di%20Ritmo%20%28Explosion%20Latina%29%20%5B8297f73c1b%5D.jpg", "title": "E Barbaronan Di Ritmo (Explosion Latina)", "artist": "Boy Dap", "year": "1983", "decade": "1980s", "source": "https://skempi.com/album/e-baronan-di-ritmo-explosion-latina-1983-boy-dap", "x": 3.99363112449646, "y": -4.451226234436035}, {"image": "Likely%20outfits/1985%20-%20Doble%20R%20SSS%20-%20Ban%20Planta%20Pas%20%5Bd9a0973c1e%5D.jpg", "title": "Ban Planta Pas", "artist": "Doble R SSS", "year": "1985", "decade": "1980s", "source": "https://skempi.com/album/ban-planta-pas-1985-doble-r-sss", "x": 3.484356641769409, "y": -4.456833839416504}, {"image": "Likely%20outfits/1985%20-%20Doble%20R%20SSS%20-%20Tres%20Lustro%20%2815%20Anja%29%20%5B67d3fc6f7e%5D.jpg", "title": "Tres Lustro (15 Anja)", "artist": "Doble R SSS", "year": "1985", "decade": "1980s", "source": "https://skempi.com/album/tres-lustro-15-anja-1985-doble-r-sss", "x": 3.566551685333252, "y": -4.921663761138916}, {"image": "Likely%20outfits/1986%20-%20La%20Perfecta%20-%20Na%20Memoria%20di%20Gibi%20Djaoen%20%5B3eed6bb809%5D.jpg", "title": "Na Memoria di Gibi Djaoen", "artist": "La Perfecta", "year": "1986", "decade": "1980s", "source": "https://skempi.com/album/na-memoria-di-gibi-djaoen-1986-la-perfecta", "x": 4.142658233642578, "y": -2.7846109867095947}, {"image": "Likely%20outfits/1987%20-%20Doble%20R%20SSS%20-%20Djis%20Un%20Karino%20Pa%20Dia%20%5B5b17f551d3%5D.jpg", "title": "Djis Un Karino Pa Dia", "artist": "Doble R SSS", "year": "1987", "decade": "1980s", "source": "https://skempi.com/album/djis-un-karino-pa-dia-1987-doble-r-sss", "x": 4.644206523895264, "y": -4.791871070861816}, {"image": "Likely%20outfits/1988%20-%20Boy%20Dap%20-%20Bai%20Page%20%28ft.%20Arnell%20Y%20Su%20Orkesta%29%20%5Be794779429%5D.jpg", "title": "Bai Page (ft. Arnell Y Su Orkesta)", "artist": "Boy Dap", "year": "1988", "decade": "1980s", "source": "https://skempi.com/album/bai-page-ft-arnell-y-su-orkesta-1988-boy-dap", "x": 4.233181953430176, "y": -4.075620174407959}, {"image": "Likely%20outfits/1990%20-%20Doble%20R%20SSS%20-%20Hasi%20Bon%20Pa%20Malu%20%5B4880c29190%5D.jpg", "title": "Hasi Bon Pa Malu", "artist": "Doble R SSS", "year": "1990", "decade": "1990s", "source": "https://skempi.com/album/hasi-bon-pa-malu-1990-doble-r-super-special-stars", "x": 2.88166880607605, "y": -4.138153553009033}, {"image": "Likely%20outfits/1991%20-%20La%20Perfecta%20-%20La%20Perfecta%20%2791%20%5B2e2f56aa5c%5D.jpg", "title": "La Perfecta '91", "artist": "La Perfecta", "year": "1991", "decade": "1990s", "source": "https://skempi.com/album/la-perfecta-91-1991-la-perfecta", "x": 3.858630657196045, "y": -3.0083978176116943}, {"image": "Likely%20outfits/1993%20-%20Doble%20R%20SSS%20-%20Bini%20Bek%20Den%20Bo%20Panchi%20%5Bb659faabaa%5D.jpg", "title": "Bini Bek Den Bo Panchi", "artist": "Doble R SSS", "year": "1993", "decade": "1990s", "source": "https://skempi.com/album/bini-bek-den-bo-panchi-1993-doble-rsss", "x": 3.8688998222351074, "y": -5.01206636428833}, {"image": "Likely%20outfits/1993%20-%20Duo%20Gleva%20-%20Gratitut%20%5Bb655c236a3%5D.jpg", "title": "Gratitut", "artist": "Duo Gleva", "year": "1993", "decade": "1990s", "source": "https://skempi.com/album/gratitut-1993-duo-gleva", "x": 4.705933570861816, "y": -2.936204433441162}, {"image": "Likely%20outfits/1993%20-%20Kabubi%20I%20Su%20Grupo%20Di%20Tambu%20-%20Ken%20Por%20Soltero%20%5Bd3fcfd5718%5D.jpg", "title": "Ken Por Soltero", "artist": "Kabubi I Su Grupo Di Tambu", "year": "1993", "decade": "1990s", "source": "https://skempi.com/album/ken-por-soltero-1993-kabubi-i-su-grupo-di-tambu", "x": 3.6305766105651855, "y": -3.287947177886963}, {"image": "Likely%20outfits/1994%20-%20Gio%20Fuertisimo%20-%20Ketubai%20Nos%20Tei%20%5B4c7edac83b%5D.jpg", "title": "Ketubai Nos Tei", "artist": "Gio Fuertisimo", "year": "1994", "decade": "1990s", "source": "https://skempi.com/album/ketubai-nos-tei-1994-gio-fuertisimo", "x": 4.641712665557861, "y": -3.0111358165740967}, {"image": "Likely%20outfits/1995%20-%20Boy%20Dap%20-%20Rey%2C%20Tata%2C%20Emperador%20di%20Tumba%20Karnaval%20%5B1bd8931eae%5D.jpg", "title": "Rey, Tata, Emperador di Tumba Karnaval", "artist": "Boy Dap", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/rey-tata-emperador-di-tumba-karnaval", "x": 3.803009033203125, "y": -4.280813217163086}, {"image": "Likely%20outfits/1995%20-%20Doble%20R%20SSS%20-%20Di%20Kurason%20Volume%201%20%5B7ef98f10f7%5D.jpg", "title": "Di Kurason Volume 1", "artist": "Doble R SSS", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/di-kurason-volume-1-1995-doble-r-sss", "x": 2.295741319656372, "y": -4.1003947257995605}, {"image": "Likely%20outfits/1995%20-%20Doble%20R%20SSS%20-%20Hasi%20Bon%2C%20Pa%20Malu%20%5Bcbfe2d77bb%5D.jpg", "title": "Hasi Bon, Pa Malu", "artist": "Doble R SSS", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/hasi-bon-pa-malu-1995-doble-r-sss", "x": 3.1060080528259277, "y": -4.095787525177002}, {"image": "Likely%20outfits/1995%20-%20ERA%20Outentiko%20-%20ERA%20Outentiko%20%5Bd59e5010ff%5D.jpg", "title": "ERA Outentiko", "artist": "ERA Outentiko", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/era-outentiko-1995-era-outentiko", "x": 4.03872013092041, "y": -3.975003719329834}, {"image": "Likely%20outfits/1995%20-%20Kabubi%20I%20Su%20Grupo%20Di%20Tambu%20-%20Nan%20Ta%20Papia%20Riba%20Mi%20%5B02691c4d8e%5D.jpg", "title": "Nan Ta Papia Riba Mi", "artist": "Kabubi I Su Grupo Di Tambu", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/nan-ta-papia-riba-mi1995kabubi-i-su-grupo-di-tambu", "x": 3.393800735473633, "y": -2.9498889446258545}, {"image": "Likely%20outfits/1995%20-%20La%20Perfecta%20-%20Animo%20%5B6550e97b51%5D.jpg", "title": "Animo", "artist": "La Perfecta", "year": "1995", "decade": "1990s", "source": "https://skempi.com/album/animo-1995-la-perfecta", "x": 4.477884292602539, "y": -4.997579097747803}, {"image": "Likely%20outfits/1996%20-%20Doble%20R%20SSS%20-%20Energia%20nobo%20%5B6bdf303820%5D.jpg", "title": "Energia nobo", "artist": "Doble R SSS", "year": "1996", "decade": "1990s", "source": "https://skempi.com/album/energia-nobo-1996-doble-rsss", "x": 4.116959095001221, "y": -4.536386489868164}, {"image": "Likely%20outfits/1996%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%201996%20%5B6f3c7eddc6%5D.jpg", "title": "Festival Di Tumba 1996", "artist": "Festival Di Tumba", "year": "1996", "decade": "1990s", "source": "https://skempi.com/album/festival-di-tumba-1996-1996-festival-di-tumba", "x": 2.6990373134613037, "y": -4.759936332702637}, {"image": "Likely%20outfits/1996%20-%20Fuerza%20Dos%20-%20Torensial%20%5Beefcc002ec%5D.jpg", "title": "Torensial", "artist": "Fuerza Dos", "year": "1996", "decade": "1990s", "source": "https://skempi.com/album/torensial-1996-fuerza-dos", "x": 2.5178003311157227, "y": -3.4425172805786133}, {"image": "Likely%20outfits/1996%20-%20Macario%20Prudencia%20-%20Macay%20I%20su%20Salsa%20Antiana%20Volume%203%20%5B9ee971fd35%5D.jpg", "title": "Macay I su Salsa Antiana Volume 3", "artist": "Macario Prudencia", "year": "1996", "decade": "1990s", "source": "https://skempi.com/album/macay-i-su-salsa-antiana-volume-3-1996", "x": 3.0847012996673584, "y": -4.557486057281494}, {"image": "Likely%20outfits/1997%20-%20Doble%20R%20SSS%20-%20Lo%20Bo%20Korda%20Riba%20Mi%20%5B158982e7ef%5D.jpg", "title": "Lo Bo Korda Riba Mi", "artist": "Doble R SSS", "year": "1997", "decade": "1990s", "source": "https://skempi.com/album/lo-bo-korda-riba-mi-1997-doble-r-sss", "x": 3.013930082321167, "y": -3.6311848163604736}, {"image": "Likely%20outfits/1997%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%201997%20%5B61a44605cb%5D.jpg", "title": "Festival Di Tumba 1997", "artist": "Festival Di Tumba", "year": "1997", "decade": "1990s", "source": "https://skempi.com/album/festival-di-tumba-1997-1997-festival-di-tumba", "x": 1.7247980833053589, "y": -3.5491151809692383}, {"image": "Likely%20outfits/1997%20-%20Macario%20Prudencia%20-%20Leu%20Fo%27i%20Mi%20Tera%20%5B49263f1a94%5D.jpg", "title": "Leu Fo'i Mi Tera", "artist": "Macario Prudencia", "year": "1997", "decade": "1990s", "source": "https://skempi.com/album/leu-foi-mi-tera-1997-macario-prudencia", "x": 4.276022911071777, "y": -3.506744861602783}, {"image": "Likely%20outfits/1998%20-%20ERA%20Outentiko%20-%20Despues%20Di%20ERA%20ta%20ERA%20Mes%20%5B3f7035ecec%5D.jpg", "title": "Despues Di ERA ta ERA Mes", "artist": "ERA Outentiko", "year": "1998", "decade": "1990s", "source": "https://skempi.com/album/despues-di-era-ta-era-mes-1998-era-outentiko", "x": 3.825315237045288, "y": -2.81807017326355}, {"image": "Likely%20outfits/1998%20-%20Fuerza%20Dos%20-%20Djabierne%20Live%20Den%20Tesoro%20%5Bb36241ad37%5D.jpg", "title": "Djabierne Live Den Tesoro", "artist": "Fuerza Dos", "year": "1998", "decade": "1990s", "source": "https://skempi.com/album/djabierne-live-den-tesoro-1998-fuerza-dos", "x": 3.242189884185791, "y": -3.236980676651001}, {"image": "Likely%20outfits/1998%20-%20Gio%20Fuertisimo%20-%20Para%20Ketu%20%28Urvin%20-Luwi-%20Jano%29%20%5B46dbe89d83%5D.jpg", "title": "Para Ketu (Urvin \"Luwi\" Jano)", "artist": "Gio Fuertisimo", "year": "1998", "decade": "1990s", "source": "https://skempi.com/album/para-ketu-urvin-luwi-jano-1998-gio-fuertisimo", "x": 3.925002098083496, "y": -2.5562191009521484}, {"image": "Likely%20outfits/1998%20-%20Perlitas%20-%20Perlitas%20%28Guided%20by%20Rudy%20Plaate%29%20%5B53f0271f41%5D.jpg", "title": "Perlitas (Guided by Rudy Plaate)", "artist": "Perlitas", "year": "1998", "decade": "1990s", "source": "https://skempi.com/album/perlitas-olv-rudy-plaate", "x": 3.286140203475952, "y": -5.031425476074219}, {"image": "Likely%20outfits/2000%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%202000%20%5Ba17e79872a%5D.jpg", "title": "Festival Di Tumba 2000", "artist": "Festival Di Tumba", "year": "2000", "decade": "2000s", "source": "https://skempi.com/album/festival-di-tumba-2000-2000-festival-di-tumba", "x": 1.6265314817428589, "y": -3.541290760040283}, {"image": "Likely%20outfits/2000%20-%20Fuerza%20Dos%20-%20Fuerza%20Dos%20Live%20Volume%208%20%28CD%201%29%20%5B29bd3e9dc1%5D.jpg", "title": "Fuerza Dos Live Volume 8 (CD 1)", "artist": "Fuerza Dos", "year": "2000", "decade": "2000s", "source": "https://skempi.com/album/fuerza-dos-live-volume-8-cd-1-2000-fuerza-dos", "x": 2.306504487991333, "y": -3.2355945110321045}, {"image": "Likely%20outfits/2000%20-%20Fuerza%20Dos%20-%20Poko%20poko%20Vol.%207%20%5Bb5a0121e4b%5D.jpg", "title": "Poko poko Vol. 7", "artist": "Fuerza Dos", "year": "2000", "decade": "2000s", "source": "https://skempi.com/album/poko-poko-vol-7-2000-fuerza-dos", "x": 2.7200205326080322, "y": -3.1962966918945312}, {"image": "Likely%20outfits/2001%20-%20Doble%20R%20SSS%20-%20Pa%2C%20Paga%20P%27e%21%20%5B9339e8fc53%5D.jpg", "title": "Pa, Paga P'e!", "artist": "Doble R SSS", "year": "2001", "decade": "2000s", "source": "https://skempi.com/album/pa-paga-pe-2001-doble-r-sss", "x": 3.645158290863037, "y": -3.7526583671569824}, {"image": "Likely%20outfits/2001%20-%20Duo%20Gleva%20-%20Kaminda%20Tin%20Amor%20%5Bbd8a219770%5D.jpg", "title": "Kaminda Tin Amor", "artist": "Duo Gleva", "year": "2001", "decade": "2000s", "source": "https://skempi.com/album/kaminda-tin-amor-2001-duo-gleva", "x": 4.587436199188232, "y": -2.5437169075012207}, {"image": "Likely%20outfits/2001%20-%20Festival%20Di%20Tumba%20-%20Festival%20di%20Tumba%202001%20%5Bc3e186c2e8%5D.jpg", "title": "Festival di Tumba 2001", "artist": "Festival Di Tumba", "year": "2001", "decade": "2000s", "source": "https://skempi.com/album/festival-di-tumba-2001-2001-x", "x": 1.8582299947738647, "y": -3.782341480255127}, {"image": "Likely%20outfits/2002%20-%20Duo%20Gleva%20-%20E%20Regalo%20Di%20Pasku%20%5B61cd5daa52%5D.jpg", "title": "E Regalo Di Pasku", "artist": "Duo Gleva", "year": "2002", "decade": "2000s", "source": "https://skempi.com/album/e-regalo-di-pasku-2002-duo-gleva", "x": 4.047945976257324, "y": -2.3806772232055664}, {"image": "Likely%20outfits/2002%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%202002%20%5B5aec3bb966%5D.jpg", "title": "Festival Di Tumba 2002", "artist": "Festival Di Tumba", "year": "2002", "decade": "2000s", "source": "https://skempi.com/album/festival-di-tumba-2002-2002-festival-di-tumba", "x": 1.1330801248550415, "y": 0.18491396307945251}, {"image": "Likely%20outfits/2002%20-%20Fuerza%20Dos%20-%20Simlpemente%20Fuerza%20%5B63a3256ae6%5D.jpg", "title": "Simlpemente Fuerza", "artist": "Fuerza Dos", "year": "2002", "decade": "2000s", "source": "https://skempi.com/album/simlpemente-fuerza-2002-fuerza-dos", "x": 2.4905622005462646, "y": -3.002298355102539}, {"image": "Likely%20outfits/2002%20-%20Izaline%20Calister%20-%20Mariposa%20%5Bb7dcc8e65a%5D.jpg", "title": "Mariposa", "artist": "Izaline Calister", "year": "2002", "decade": "2000s", "source": "https://www.izalinecalister.com/cds/mariposa.html", "x": 5.011009693145752, "y": -1.0750908851623535}, {"image": "Likely%20outfits/2002%20-%20Zjozjoli%20-%20Danki%20Se%C3%B1or%20%5B1f030e10da%5D.jpg", "title": "Danki Señor", "artist": "Zjozjoli", "year": "2002", "decade": "2000s", "source": "https://skempi.com/album/danki-senor-2002-zjozjoli", "x": 3.07478666305542, "y": -2.907419204711914}, {"image": "Likely%20outfits/2002%20-%20Zjozjoli%20-%20Pa%20Mami%20I%20Papi%20%5Bdfd74cf46a%5D.jpg", "title": "Pa Mami I Papi", "artist": "Zjozjoli", "year": "2002", "decade": "2000s", "source": "https://skempi.com/album/pa-mami-i-papi-2002-zjozjoli", "x": 2.8220629692077637, "y": -3.108424425125122}, {"image": "Likely%20outfits/2003%20-%20Gio%20Fuertisimo%20-%20......Atrobe%20%5B068ba70cf4%5D.jpg", "title": "......Atrobe", "artist": "Gio Fuertisimo", "year": "2003", "decade": "2000s", "source": "https://skempi.com/album/atrobe-2003-gio-fuertisimo", "x": 3.7493693828582764, "y": -1.8074312210083008}, {"image": "Likely%20outfits/2004%20-%20Cache%20Deluxe%20-%20Mira%20Nan%20Mira%20Nos%20Live%20%5B3309cb47eb%5D.jpg", "title": "Mira Nan Mira Nos Live", "artist": "Cache Deluxe", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/mira-nan-mira-nos-live-2004-cache-deluxe", "x": 2.897735118865967, "y": -1.8888187408447266}, {"image": "Likely%20outfits/2004%20-%20Doble%20R%20SSS%20-%20Bisami%20Mami%20%5B35dfefb7ce%5D.jpg", "title": "Bisami Mami", "artist": "Doble R SSS", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/bisami-mami-2004-doble-r-sss", "x": 4.679081916809082, "y": -4.5106730461120605}, {"image": "Likely%20outfits/2004%20-%20ERA%20Outentiko%20-%20E%20Mundu%20%5B4f1c121197%5D.jpg", "title": "E Mundu", "artist": "ERA Outentiko", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/e-mundu-2004-era-outentiko", "x": 2.699984550476074, "y": -1.7906951904296875}, {"image": "Likely%20outfits/2004%20-%20Fuerza%20Dos%20-%20Djadumingu%20%27%27Special-%20%5B87102e5191%5D.jpg", "title": "Djadumingu ''Special\"", "artist": "Fuerza Dos", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/djadumingu-special-2004-fuerza-dos", "x": 2.453125238418579, "y": -3.8460919857025146}, {"image": "Likely%20outfits/2004%20-%20Gio%20Fuertisimo%20-%20D%C3%B2bel%20Shot%20%5Bb3ded4c3c4%5D.jpg", "title": "Dòbel Shot", "artist": "Gio Fuertisimo", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/dobel-shot-2004-gio-fuertisimo", "x": 4.90142822265625, "y": -4.6007256507873535}, {"image": "Likely%20outfits/2004%20-%20Gio%20Fuertisimo%20-%20Gio%20Live%20Den%20Marathon%20CD%20I%20%5Bfd377f5743%5D.jpg", "title": "Gio Live Den Marathon CD I", "artist": "Gio Fuertisimo", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/gio-live-den-marathon-cd-i-2004-hopi-gio", "x": 3.421262741088867, "y": -1.4052470922470093}, {"image": "Likely%20outfits/2004%20-%20Izaline%20Calister%20-%20Krioyo%20%5Bc2d77b6510%5D.jpg", "title": "Krioyo", "artist": "Izaline Calister", "year": "2004", "decade": "2000s", "source": "https://www.izalinecalister.com/cds/krioyo.html", "x": 5.169661045074463, "y": -1.3207262754440308}, {"image": "Likely%20outfits/2004%20-%20Q-Sign%20-%20Ban%20Pa%20Mi%20%28with%20Catstribe%29%20%5B28cd0c7525%5D.jpg", "title": "Ban Pa Mi (with Catstribe)", "artist": "Q-Sign", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/ban-pa-mi-with-catstribe-2004-q-sign", "x": 3.224902391433716, "y": -1.2611758708953857}, {"image": "Likely%20outfits/2004%20-%20Zjozjoli%20-%20Uni%20%5Bf967fd1bb4%5D.jpg", "title": "Uni", "artist": "Zjozjoli", "year": "2004", "decade": "2000s", "source": "https://skempi.com/album/uni-2004-zjozjoli", "x": 2.8445847034454346, "y": -2.734506607055664}, {"image": "Likely%20outfits/2005%20-%20Cache%20Deluxe%20-%20Cache%20Deluxe%20Karisia%20Pabo%20Orea%20%5B4ef559fe42%5D.jpg", "title": "Cache Deluxe Karisia Pabo Orea", "artist": "Cache Deluxe", "year": "2005", "decade": "2000s", "source": "https://skempi.com/album/cache-deluxe-karisia-pabo-orea-2005-cache-deluxe", "x": 3.6881868839263916, "y": -0.7301427721977234}, {"image": "Likely%20outfits/2005%20-%20Shurby%20Maria%20-%20Notas%20Di%20Amor%20Pa%20Bo%20Alma%20Y%20Curason%20%5B20db0ad88c%5D.jpg", "title": "Notas Di Amor Pa Bo Alma Y Curason", "artist": "Shurby Maria", "year": "2005", "decade": "2000s", "source": "https://skempi.com/album/notas-di-amor-pa-bo-alma-y-curason-2005-shurby", "x": 3.9274590015411377, "y": -1.9616037607192993}, {"image": "Likely%20outfits/2006%20-%20Izaline%20Calister%20-%20Kanta%20H%C3%A9lele%20%5B72fd6f636e%5D.jpg", "title": "Kanta Hélele", "artist": "Izaline Calister", "year": "2006", "decade": "2000s", "source": "https://www.izalinecalister.com/cds/kantahelele.html", "x": 5.137663841247559, "y": -1.3996763229370117}, {"image": "Likely%20outfits/2007%20-%20Boy%20Dap%20-%20Boy%20Dap%20Singles%20%5B4a4311abc1%5D.jpg", "title": "Boy Dap Singles", "artist": "Boy Dap", "year": "2007", "decade": "2000s", "source": "https://skempi.com/album/boy-dap-singles-2007-boy-dap", "x": 4.378109455108643, "y": -3.578019142150879}, {"image": "Likely%20outfits/2007%20-%20Cache%20Deluxe%20-%20Cache%20Deluxe%20Driven%20By%20Love%20%5B0a40723ca2%5D.jpg", "title": "Cache Deluxe Driven By Love", "artist": "Cache Deluxe", "year": "2007", "decade": "2000s", "source": "https://skempi.com/album/cache-deluxe-driven-by-love-2007-cache-deluxe", "x": 3.3555495738983154, "y": -0.31727588176727295}, {"image": "Likely%20outfits/2007%20-%20Cache%20Deluxe%20-%20Deluxurious%20%5B5f52f2d95f%5D.jpg", "title": "Deluxurious", "artist": "Cache Deluxe", "year": "2007", "decade": "2000s", "source": "https://skempi.com/album/deluxurious-2007-cache-deluxe", "x": 3.9407918453216553, "y": -0.9140357971191406}, {"image": "Likely%20outfits/2008%20-%20Gio%20Fuertisimo%20-%20Thaina%20%5Bbfe7c43c01%5D.jpg", "title": "Thaina", "artist": "Gio Fuertisimo", "year": "2008", "decade": "2000s", "source": "https://skempi.com/album/thaina-2008-gio-fuertisimo", "x": 4.970569133758545, "y": -4.192279815673828}, {"image": "Likely%20outfits/2008%20-%20Q-Sign%20-%20E%20Uniko%20%5B23a865dd4e%5D.jpg", "title": "E Uniko", "artist": "Q-Sign", "year": "2008", "decade": "2000s", "source": "https://skempi.com/album/e-uniko-2008-q-sign", "x": 3.0882647037506104, "y": -0.802497386932373}, {"image": "Likely%20outfits/2009%20-%20Fuerza%20Dos%20-%20Solda%20Ta%20Keda%20Solda%20%5B2b61a3581a%5D.jpg", "title": "Solda Ta Keda Solda", "artist": "Fuerza Dos", "year": "2009", "decade": "2000s", "source": "https://skempi.com/album/solda-ta-keda-solda-2009-fuerza-dos", "x": 2.570333480834961, "y": -2.5989644527435303}, {"image": "Likely%20outfits/2010%20-%20La%20Perfecta%20-%20Ora%20Mi%20Yega%20Ta%20Ami%20Yega%20%5Ba7fd9974fc%5D.jpg", "title": "Ora Mi Yega Ta Ami Yega", "artist": "La Perfecta", "year": "2010", "decade": "2010s", "source": "https://skempi.com/album/ora-mi-yega-ta-ami-yega-2010-la-perfecta", "x": 3.2529208660125732, "y": -2.1911239624023438}, {"image": "Likely%20outfits/2011%20-%20Gio%20Fuertisimo%20-%20Facade%20September%20%5Beb8e7343e9%5D.jpg", "title": "Facade September", "artist": "Gio Fuertisimo", "year": "2011", "decade": "2010s", "source": "https://skempi.com/album/facade-september-2011-gio-fuertisimo", "x": 4.611765384674072, "y": -0.06387203931808472}, {"image": "Likely%20outfits/2011%20-%20Gio%20Fuertisimo%20-%20Still%20Making%20History%20%5Bf9e90a2867%5D.jpg", "title": "Still Making History", "artist": "Gio Fuertisimo", "year": "2011", "decade": "2010s", "source": "https://skempi.com/album/still-making-history-2011-gio-fuertisimo", "x": 4.442782402038574, "y": -0.08143335580825806}, {"image": "Likely%20outfits/2011%20-%20Izaline%20Calister%20-%20Di%20Fiesta%20%5B07d6609618%5D.jpg", "title": "Di Fiesta", "artist": "Izaline Calister", "year": "2011", "decade": "2010s", "source": "https://www.izalinecalister.com/cds/difiesta.html", "x": 4.710289001464844, "y": -0.9923492074012756}, {"image": "Likely%20outfits/2012%20-%20Izaline%20Calister%20-%20Kandela%20%5Bb0b4518bf5%5D.jpg", "title": "Kandela", "artist": "Izaline Calister", "year": "2012", "decade": "2010s", "source": "https://www.izalinecalister.com/cds/kandela.html", "x": 4.974879264831543, "y": -1.1676496267318726}, {"image": "Likely%20outfits/2013%20-%20Cache%20Royale%20-%20Baila%20Slow%20%28Ivanhoe%20Willems%29%20%28Single%29%20%5Bb38d829d40%5D.jpg", "title": "Baila Slow (Ivanhoe Willems) (Single)", "artist": "Cache Royale", "year": "2013", "decade": "2010s", "source": "https://skempi.com/album/baila-slow-ivanhoe-willems-single-2013-cache-royal", "x": 2.4424655437469482, "y": 0.4796682596206665}, {"image": "Likely%20outfits/2013%20-%20Cache%20Royale%20-%20Cache%20Royale%20%28Rtd%20Sowieso%29%20%5Bafb5491265%5D.jpg", "title": "Cache Royale (Rtd Sowieso)", "artist": "Cache Royale", "year": "2013", "decade": "2010s", "source": "https://skempi.com/album/cache-royale-rtd-sowieso-2013-cache-royale", "x": 3.5615386962890625, "y": -0.49343281984329224}, {"image": "Likely%20outfits/2013%20-%20Cache%20Royale%20-%20U%27ve%20Got%20Something%20%28Single%29%20%5Bc3f5164a9f%5D.jpg", "title": "U've Got Something (Single)", "artist": "Cache Royale", "year": "2013", "decade": "2010s", "source": "https://skempi.com/album/uve-got-something-single-2013-cache-royale", "x": 2.686208486557007, "y": -0.1974545270204544}, {"image": "Likely%20outfits/2013%20-%20ERA%20Outentiko%20-%20Old%20School%20%5Bde8a51c6c3%5D.jpg", "title": "Old School", "artist": "ERA Outentiko", "year": "2013", "decade": "2010s", "source": "https://skempi.com/album/old-school-2013-era-outentiko", "x": 3.6437532901763916, "y": -2.446965456008911}, {"image": "Likely%20outfits/2013%20-%20Gio%20Fuertisimo%20-%20Live%20In%20Holland%20%5B8e65a23ed1%5D.jpg", "title": "Live In Holland", "artist": "Gio Fuertisimo", "year": "2013", "decade": "2010s", "source": "https://skempi.com/album/live-in-holland-2013-gio-fuertisimo-unofficial", "x": 1.8490304946899414, "y": 0.3874857425689697}, {"image": "Likely%20outfits/2014%20-%20Cache%20Royale%20-%20Awor%20Si%20Ba%20Hasi%20Dimas%20%28Single%29%20%5Bb6f7597b6f%5D.jpg", "title": "Awor Si Ba Hasi Dimas (Single)", "artist": "Cache Royale", "year": "2014", "decade": "2010s", "source": "https://skempi.com/album/awor-si-ba-hasi-dimas-single-2014-cache-royale", "x": 1.6110239028930664, "y": 0.5816903710365295}, {"image": "Likely%20outfits/2014%20-%20Cache%20Royale%20-%20Mijn%20Alles%20%28Single%29%20%5B4242ba37b8%5D.jpg", "title": "Mijn Alles (Single)", "artist": "Cache Royale", "year": "2014", "decade": "2010s", "source": "https://skempi.com/album/mijn-alles-single-2014-cache-royale", "x": 3.2893564701080322, "y": 0.15709488093852997}, {"image": "Likely%20outfits/2014%20-%20Gio%20Fuertisimo%20-%20Ban%20Baila%20Amor%20%28Live%29%20%5Bfa791c0bc7%5D.jpg", "title": "Ban Baila Amor (Live)", "artist": "Gio Fuertisimo", "year": "2014", "decade": "2010s", "source": "https://skempi.com/album/ban-baila-amor-live-2014-gio-fuertisimo", "x": 4.7378830909729, "y": -0.03549937903881073}, {"image": "Likely%20outfits/2014%20-%20Gio%20Fuertisimo%20-%20Don%27t%20Judge%20Me%20%28Single%29%20%5B4465011eb2%5D.jpg", "title": "Don't Judge Me (Single)", "artist": "Gio Fuertisimo", "year": "2014", "decade": "2010s", "source": "https://skempi.com/album/dont-judge-me-single-2014-gio-fuertisimo", "x": 4.8351287841796875, "y": 0.1311233639717102}, {"image": "Likely%20outfits/2014%20-%20Gio%20Fuertisimo%20-%20Sintimentu%20%28Single%29%20%5B6c31abdbb8%5D.jpg", "title": "Sintimentu (Single)", "artist": "Gio Fuertisimo", "year": "2014", "decade": "2010s", "source": "https://skempi.com/album/sintimentu-single-2014-gio-fuertisimo", "x": 2.292468547821045, "y": 0.7521709203720093}, {"image": "Likely%20outfits/2015%20-%20Cache%20Royale%20-%20Cache%20Royale%20Live%202015%20%5B5448164893%5D.jpg", "title": "Cache Royale Live 2015", "artist": "Cache Royale", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/cache-royale-live-2015-2015-cache-royale", "x": 2.8273956775665283, "y": -0.04630093276500702}, {"image": "Likely%20outfits/2015%20-%20Cache%20Royale%20-%20Remote%20Control%20EP%20%5Bc58e738266%5D.jpg", "title": "Remote Control EP", "artist": "Cache Royale", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/remote-control-ep-2015-cache-royale", "x": 3.061422109603882, "y": 0.37795740365982056}, {"image": "Likely%20outfits/2015%20-%20Cache%20Royale%20-%20Skondi%20EP%20%5Beb6df7e183%5D.jpg", "title": "Skondi EP", "artist": "Cache Royale", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/skondi-ep-2015-cache-royale", "x": 2.5065176486968994, "y": -1.3729443550109863}, {"image": "Likely%20outfits/2015%20-%20ERA%20Outentiko%20-%20Deep%20Den%20Rood%20EP%20%5B6d965d529f%5D.jpg", "title": "Deep Den Rood EP", "artist": "ERA Outentiko", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/deep-den-rood-ep-2015-era-outentiko", "x": 1.5993127822875977, "y": -0.22032536566257477}, {"image": "Likely%20outfits/2015%20-%20Gentz%20-%20Bo%27n%20Ta%20Skapa%27Mi%20Awe%20%5B9fc23f82a3%5D.jpg", "title": "Bo'n Ta Skapa'Mi Awe", "artist": "Gentz", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/bon-ta-skapami-awe-2015-gentz", "x": 2.51810622215271, "y": 0.1866779625415802}, {"image": "Likely%20outfits/2015%20-%20Gio%20Fuertisimo%20-%20Keda%20Smile%20%5Ba1d0e8dffe%5D.jpg", "title": "Keda Smile", "artist": "Gio Fuertisimo", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/keda-smile-2015-gio-fuertisimo", "x": 2.8246498107910156, "y": 0.8739755153656006}, {"image": "Likely%20outfits/2015%20-%20Gio%20Fuertisimo%20-%20Modela%20On%20Fire%20Live%20%5B7b982adf57%5D.jpg", "title": "Modela On Fire Live", "artist": "Gio Fuertisimo", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/modela-on-fire-live-2015-gio-fuertisimo", "x": 4.884350776672363, "y": 0.3116733729839325}, {"image": "Likely%20outfits/2015%20-%20Q-Sign%20-%20Palabra%20Bunita%20Live%20Qsign%20EP%20%5Be8dffccbc5%5D.jpg", "title": "Palabra Bunita Live Qsign EP", "artist": "Q-Sign", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/palabra-bunita-live-qsign-ep-2015-q-sign", "x": 2.000941514968872, "y": 1.0242851972579956}, {"image": "Likely%20outfits/2015%20-%20Q-Sign%20-%20Perde%20Kunes%20Live%20Qsign%20EP%20%5B35457beab5%5D.jpg", "title": "Perde Kunes Live Qsign EP", "artist": "Q-Sign", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/perde-kunes-live-qsign-ep-2015-q-sign", "x": 2.100776433944702, "y": 0.7539340257644653}, {"image": "Likely%20outfits/2015%20-%20Randy%20Leroy%20-%20Baby%20No%20Los%20%5Bf770c2b4d9%5D.jpg", "title": "Baby No Los", "artist": "Randy Leroy", "year": "2015", "decade": "2010s", "source": "https://skempi.com/album/baby-no-los-2015-randy-leroy", "x": 3.5631589889526367, "y": -0.18237823247909546}, {"image": "Likely%20outfits/2016%20-%20Cache%20Royale%20-%20Abo%20Merese%20%5B3dc248ea41%5D.jpg", "title": "Abo Merese", "artist": "Cache Royale", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/abo-merese-2016-cache-royale", "x": 4.149980068206787, "y": -0.18513387441635132}, {"image": "Likely%20outfits/2016%20-%20Cache%20Royale%20-%20Djies%20Pa%20Bo%20Sa%20%5B3f235f72bc%5D.jpg", "title": "Djies Pa Bo Sa", "artist": "Cache Royale", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/djies-pa-bo-sa-2016-cache-royale", "x": 3.9289186000823975, "y": 0.2471834272146225}, {"image": "Likely%20outfits/2016%20-%20Cache%20Royale%20-%20Ketu%20Bai%20Royale%20%5Be44cd91598%5D.jpg", "title": "Ketu Bai Royale", "artist": "Cache Royale", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/na-mi-kurason-2016-cache-royale", "x": 4.1634626388549805, "y": 0.365406334400177}, {"image": "Likely%20outfits/2016%20-%20Cache%20Royale%20-%20Min%20Ke%20Ga%C3%B1e%20Mas%20Live%20%5Bdf931bc3be%5D.jpg", "title": "Min Ke Gañe Mas Live", "artist": "Cache Royale", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/min-ke-gane-mas-live-2016-cache-royale", "x": 1.7615336179733276, "y": 0.9033033847808838}, {"image": "Likely%20outfits/2016%20-%20Cache%20Royale%20-%20NNPN%20%28Nos%20No%20Por%20Ninga%29%20%5Bcfd34cfea5%5D.jpg", "title": "NNPN (Nos No Por Ninga)", "artist": "Cache Royale", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/nnpn-nos-no-por-ninga-2016-cache-royale", "x": 3.928154468536377, "y": -0.0550525039434433}, {"image": "Likely%20outfits/2016%20-%20ERA%20Outentiko%20-%20I%20Got%20A%20Feeling%2C%20Bon%20Bota%20Master%20Live%20Medley%20%28Roadfire%202016%29%20%5Beccf194b6d%5D.jpg", "title": "I Got A Feeling, Bon Bota Master Live Medley (Roadfire 2016)", "artist": "ERA Outentiko", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/i-got-a-feeling-bon-bota-2016-era-outentiko", "x": 1.4342721700668335, "y": 0.6440215110778809}, {"image": "Likely%20outfits/2016%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%202016%20%28Official%29%20%5B6b69c543a8%5D.jpg", "title": "Festival Di Tumba 2016 (Official)", "artist": "Festival Di Tumba", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/festival-di-tumba-2016-2016-festival-di-tumbaoff", "x": 1.2377846240997314, "y": 0.3570972979068756}, {"image": "Likely%20outfits/2016%20-%20Festival%20Di%20Tumba%20-%20Festival%20Di%20Tumba%202016%20%28Unofficial%29%20%5Bb7164e8bcf%5D.jpg", "title": "Festival Di Tumba 2016 (Unofficial)", "artist": "Festival Di Tumba", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/festival-di-tumba-2016-ual-2016-festival-di-tumba", "x": 4.382613658905029, "y": 0.20545080304145813}, {"image": "Likely%20outfits/2016%20-%20Gentz%20-%20Oh%20My%20Darling%20Live%20%5B306f2e5a9f%5D.jpg", "title": "Oh My Darling Live", "artist": "Gentz", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/oh-my-darling-live-2016-gentz", "x": 2.088900327682495, "y": -0.05234729126095772}, {"image": "Likely%20outfits/2016%20-%20Gentz%20-%20Warda%20Riba%20Nunka%20Live%20%5Bef72b6f025%5D.jpg", "title": "Warda Riba Nunka Live", "artist": "Gentz", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/warda-riba-nunka-live-2016-gentz", "x": 2.186866521835327, "y": -0.3776862919330597}, {"image": "Likely%20outfits/2016%20-%20Gio%20Fuertisimo%20-%20Kabes%20Yen%20Huma%20Live%20Dibo%20%28Roadfire%202016%29%20%5B8b127aff7f%5D.jpg", "title": "Kabes Yen Huma Live Dibo (Roadfire 2016)", "artist": "Gio Fuertisimo", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/kabes-yen-huma-live-dibo-2016-gio-fuertisimo", "x": 2.7476823329925537, "y": 0.5614022016525269}, {"image": "Likely%20outfits/2016%20-%20Gio%20Fuertisimo%20-%20Mane%20Boke%20%28Roadfire%202016%29%20%5Ba18d1583f8%5D.jpg", "title": "Mane Boke (Roadfire 2016)", "artist": "Gio Fuertisimo", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/mane-boke-roadfire-2016-gio-fuertisimo", "x": 1.5146516561508179, "y": 0.9793018102645874}, {"image": "Likely%20outfits/2016%20-%20Gio%20Fuertisimo%20-%20Reina%20Di%20Pordon%20Live%20%5Bd2e89fe39f%5D.jpg", "title": "Reina Di Pordon Live", "artist": "Gio Fuertisimo", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/reina-di-pordon-live-2016-gio-fuertisimo", "x": 2.833181381225586, "y": 0.4014798402786255}, {"image": "Likely%20outfits/2016%20-%20Gio%20Fuertisimo%20-%20Win%20Si%20Sa%20Live%20%28Roadfire%202016%29%20%5Bb5b78ec516%5D.jpg", "title": "Win Si Sa Live (Roadfire 2016)", "artist": "Gio Fuertisimo", "year": "2016", "decade": "2010s", "source": "https://skempi.com/album/win-si-sa-live-2016-gio-fuertisimo", "x": 1.9161958694458008, "y": 0.806102454662323}, {"image": "Likely%20outfits/2016%20-%20Izaline%20Calister%20-%20Rayo%20di%20Lus%20%5B312ca1e645%5D.jpg", "title": "Rayo di Lus", "artist": "Izaline Calister", "year": "2016", "decade": "2010s", "source": "https://www.izalinecalister.com/cds/rayodilus.html", "x": 4.938846588134766, "y": -1.249625325202942}, {"image": "Likely%20outfits/2017%20-%20Cache%20Royale%20-%20Ken%20Tin%20Bo%20Tene%20Live%20%5Bf2decf47bd%5D.jpg", "title": "Ken Tin Bo Tene Live", "artist": "Cache Royale", "year": "2017", "decade": "2010s", "source": "https://skempi.com/album/ken-tin-bo-tene-live-2017-cache-royale", "x": 3.2686235904693604, "y": -0.4594806730747223}, {"image": "Likely%20outfits/2018%20-%20Gentz%20-%20Feel%20The%20Muzik%20%5Bdc70a3d0a6%5D.jpg", "title": "Feel The Muzik", "artist": "Gentz", "year": "2018", "decade": "2010s", "source": "https://skempi.com/album/feel20the20muzik20-20gentz20feat20randy202620ray201-mp3658", "x": 1.9379080533981323, "y": 0.535781741142273}, {"image": "Likely%20outfits/Undated%20-%20Perlitas%20-%20Perlitas%20%28Philips%206800%20008%29%20%5B4701c5b30c%5D.jpg", "title": "Perlitas (Philips 6800 008)", "artist": "Perlitas", "year": "Undated", "decade": "Undated", "source": "https://www.minigroove.nl/nederlandse_antillen.html", "x": 3.2428019046783447, "y": -5.126415252685547}]</script>
+<script>
+  const $ = id => document.getElementById(id);
+  const covers = JSON.parse($('cover-data').textContent);
+  const map = $('map');
+  const layer = $('layer');
+  const decades = [...new Set(covers.map(cover => cover.decade))].sort();
+  const active = new Set(decades);
+  const filters = new Map();
+  const view = { x: 0, y: 0, scale: 1, fitScale: 1, tileSize: 64 };
+  let selected = null;
+  let drag = null;
+  let suppressClick = false;
+
+  for (const [index, cover] of covers.entries()) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cover-tile';
+    button.dataset.index = index;
+    button.style.setProperty('--x', `${cover.x}px`);
+    button.style.setProperty('--y', `${cover.y}px`);
+    button.title = `${cover.title} · ${cover.artist} · ${cover.year}`;
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-pressed', 'false');
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.draggable = false;
+    image.src = cover.image;
+    button.append(image);
+    layer.append(button);
+    cover.button = button;
+  }
+
+  for (const decade of decades) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'control';
+    button.textContent = decade;
+    button.addEventListener('click', () => {
+      if (active.has(decade)) active.delete(decade);
+      else active.add(decade);
+      applyFilters();
+    });
+    filters.set(decade, button);
+    $('decades').append(button);
+  }
+
+  function selectCover(cover) {
+    if (selected) selected.button.setAttribute('aria-pressed', 'false');
+    selected = cover;
+    $('details').hidden = !cover;
+    if (!cover) return;
+    cover.button.setAttribute('aria-pressed', 'true');
+    $('preview-link').href = cover.image;
+    $('preview').src = cover.image;
+    $('preview').alt = `Cover of ${cover.title}`;
+    $('year').textContent = cover.year;
+    $('release').textContent = cover.title;
+    $('artist').textContent = cover.artist;
+    $('source').hidden = !cover.source;
+    if (cover.source) $('source').href = cover.source;
+  }
+
+  function applyFilters() {
+    for (const [decade, button] of filters) {
+      button.setAttribute('aria-pressed', String(active.has(decade)));
+    }
+    $('show-all').setAttribute('aria-pressed', String(active.size === decades.length));
+    const visible = [];
+    for (const cover of covers) {
+      cover.button.hidden = !active.has(cover.decade);
+      if (!cover.button.hidden) visible.push(cover);
+    }
+    const count = visible.length;
+    $('count').textContent = count === covers.length ? `${count} covers` : `${count} of ${covers.length} covers`;
+    $('empty-map').hidden = count > 0;
+    if (!selected || selected.button.hidden) selectCover(visible[0] || null);
+  }
+
+  function drawView() {
+    // Let the covers grow slower than the distance between them as you zoom.
+    const size = Math.max(16, Math.min(126, view.tileSize * Math.sqrt(view.scale / view.fitScale)));
+    layer.style.setProperty('--tile-size', `${size}px`);
+    layer.style.setProperty('--map-scale', view.scale);
+    layer.style.transform = `translate(${view.x}px, ${view.y}px)`;
+  }
+
+  function fitMap() {
+    const visible = covers.filter(cover => active.has(cover.decade));
+    if (!visible.length) return;
+    const xs = visible.map(cover => cover.x);
+    const ys = visible.map(cover => cover.y);
+    const left = Math.min(...xs), right = Math.max(...xs);
+    const top = Math.min(...ys), bottom = Math.max(...ys);
+    const width = map.clientWidth, height = map.clientHeight;
+    const displaySize = .62 * Math.min(width, height) / Math.sqrt(covers.length);
+    view.tileSize = Math.max(22, Math.min(68, displaySize));
+    const margin = view.tileSize + 42;
+    const scale = Math.min(Math.max(1, width - margin) / Math.max(1, right - left),
+                           Math.max(1, height - margin) / Math.max(1, bottom - top));
+    view.fitScale = view.scale = scale;
+    view.x = width / 2 - (left + right) / 2 * scale;
+    view.y = height / 2 - (top + bottom) / 2 * scale;
+    drawView();
+  }
+
+  function zoomAt(x, y, factor) {
+    const scale = Math.max(view.fitScale * .48, Math.min(view.fitScale * 28, view.scale * factor));
+    const ratio = scale / view.scale;
+    view.x = x - (x - view.x) * ratio;
+    view.y = y - (y - view.y) * ratio;
+    view.scale = scale;
+    drawView();
+  }
+
+  $('show-all').addEventListener('click', () => {
+    decades.forEach(decade => active.add(decade));
+    applyFilters();
+  });
+  $('fit').addEventListener('click', fitMap);
+  $('zoom-in').addEventListener('click', () => zoomAt(map.clientWidth / 2, map.clientHeight / 2, 1.35));
+  $('zoom-out').addEventListener('click', () => zoomAt(map.clientWidth / 2, map.clientHeight / 2, 1 / 1.35));
+  map.addEventListener('wheel', event => {
+    event.preventDefault();
+    const box = map.getBoundingClientRect();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 18 : 1);
+    zoomAt(event.clientX - box.left, event.clientY - box.top,
+           Math.exp(-.0024 * Math.max(-200, Math.min(200, delta))));
+  }, {passive: false});
+
+  map.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    suppressClick = false;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: view.x, top: view.y };
+  });
+  map.addEventListener('pointermove', event => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!suppressClick && Math.hypot(dx, dy) < 4) return;
+    if (!suppressClick) map.setPointerCapture(event.pointerId);
+    suppressClick = true;
+    map.classList.add('dragging');
+    view.x = drag.left + dx;
+    view.y = drag.top + dy;
+    drawView();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    map.addEventListener(type, event => {
+      if (drag && drag.id === event.pointerId) drag = null;
+      map.classList.remove('dragging');
+    });
+  }
+  map.addEventListener('click', event => {
+    if (suppressClick && event.detail > 0) return;
+    const tile = event.target.closest('.cover-tile');
+    if (tile) selectCover(covers[Number(tile.dataset.index)]);
+  });
+
+  applyFilters();
+  fitMap();
+  new ResizeObserver(fitMap).observe(map);
+</script>
+</html>

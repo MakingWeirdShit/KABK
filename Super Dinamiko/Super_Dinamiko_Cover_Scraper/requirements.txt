@@ -1,0 +1,4 @@
+beautifulsoup4==4.14.3
+numpy==2.3.5
+onnxruntime==1.23.2
+Pillow==12.2.0

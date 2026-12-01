@@ -1,0 +1,3 @@
+# Add one public Skempi artist or album link per line.
+# Use this for Curaçao artists you know perform in Papiamentu.
+# Example: https://skempi.com/artist/doble-r-sss
